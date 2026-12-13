@@ -40,6 +40,7 @@
   .top .rm { color:var(--muted); }
   footer { position:fixed; left:0; right:0; bottom:0; background:#0b1120ee; border-top:1px solid var(--line); padding:12px 32px; display:flex; gap:12px; justify-content:center; align-items:center; }
   #msg { color:var(--muted); }
+  #msg a { color:var(--gold); font-weight:700; }
 </style>
 </head>
 <body>
@@ -59,6 +60,7 @@
 </main>
 <footer>
   <span id="msg"></span>
+  <button id="gslides" hidden>Create in Google Slides</button>
   <button class="primary" id="download">Download slides (.pptx)</button>
 </footer>
 
@@ -165,15 +167,78 @@
   };
   ['maxLines', 'titleSlide'].forEach(id => $('#' + id).addEventListener('change', renderAll));
 
-  $('#download').onclick = async () => {
-    const msg = $('#msg');
+  // Google Slides: the sign-in client ID is not a secret. Leave empty to hide the button.
+  const GOOGLE_CLIENT_ID = '';
+
+  function makeDeck() {
     const ready = songs.filter(s => buildSong(s, maxLines()).slides.length);
-    if (!ready.length) { msg.textContent = 'Paste some lyrics first.'; return; }
+    if (!ready.length) return null;
     const pres = buildDeck(window.PptxGenJS, ready, { maxLines: maxLines(), titleSlide: $('#titleSlide').checked });
     const name = (ready.length === 1 && ready[0].title.trim() ? ready[0].title.trim() : 'worship-slides').replace(/[\\/:*?"<>|]+/g, '').slice(0, 80);
-    try { await pres.writeFile({ fileName: name + '.pptx' }); msg.textContent = 'Downloaded ' + name + '.pptx'; }
+    return { pres, name };
+  }
+
+  $('#download').onclick = async () => {
+    const msg = $('#msg');
+    const deck = makeDeck();
+    if (!deck) { msg.textContent = 'Paste some lyrics first.'; return; }
+    try { await deck.pres.writeFile({ fileName: deck.name + '.pptx' }); msg.textContent = 'Downloaded ' + deck.name + '.pptx'; }
     catch (err) { msg.textContent = 'Something went wrong: ' + err.message; }
   };
+
+  if (GOOGLE_CLIENT_ID) {
+    const g = $('#gslides');
+    g.hidden = false;
+    let tokenClient = null;
+    const loadGoogle = () => new Promise((resolve, reject) => {
+      if (window.google && google.accounts && google.accounts.oauth2) return resolve();
+      const sc = document.createElement('script');
+      sc.src = 'https://accounts.google.com/gsi/client';
+      sc.onload = resolve;
+      sc.onerror = () => reject(new Error('Could not reach Google. Check your internet connection.'));
+      document.head.appendChild(sc);
+    });
+    const getToken = () => new Promise((resolve, reject) => {
+      tokenClient = tokenClient || google.accounts.oauth2.initTokenClient({
+        client_id: GOOGLE_CLIENT_ID,
+        scope: 'https://www.googleapis.com/auth/drive.file',
+        callback: () => {}
+      });
+      tokenClient.callback = r => (r.error ? reject(new Error(r.error_description || r.error)) : resolve(r.access_token));
+      tokenClient.error_callback = e => reject(new Error(e.type === 'popup_closed' ? 'Sign-in was closed.' : (e.message || e.type)));
+      tokenClient.requestAccessToken();
+    });
+    g.onclick = async () => {
+      const msg = $('#msg');
+      const deck = makeDeck();
+      if (!deck) { msg.textContent = 'Paste some lyrics first.'; return; }
+      g.disabled = true;
+      try {
+        msg.textContent = 'Signing in to Google...';
+        await loadGoogle();
+        const token = await getToken();
+        msg.textContent = 'Creating your slides...';
+        const blob = await deck.pres.write({ outputType: 'blob' });
+        const boundary = 'slides' + Date.now();
+        const meta = JSON.stringify({ name: deck.name, mimeType: 'application/vnd.google-apps.presentation' });
+        const body = new Blob([
+          '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + meta + '\r\n',
+          '--' + boundary + '\r\nContent-Type: application/vnd.openxmlformats-officedocument.presentationml.presentation\r\n\r\n',
+          blob, '\r\n--' + boundary + '--'
+        ]);
+        const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,webViewLink', {
+          method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'multipart/related; boundary=' + boundary }, body
+        });
+        if (!res.ok) throw new Error('Google said no (' + res.status + ').');
+        const file = await res.json();
+        msg.textContent = 'Done: ';
+        const a = document.createElement('a');
+        a.href = file.webViewLink; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'open in Google Slides';
+        msg.appendChild(a);
+      } catch (err) { msg.textContent = 'Could not create the Google Slides deck: ' + err.message; }
+      g.disabled = false;
+    };
+  }
   renderAll();
 })();
 </script>

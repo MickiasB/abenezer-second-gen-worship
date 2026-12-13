@@ -2,7 +2,7 @@
 
 Paste song lyrics, get a PowerPoint (.pptx) in our worship deck style. Runs entirely in the browser; nothing is uploaded.
 
-Live page: https://mickiasb.github.io/lyrics-to-slides/
+Live page: https://mickiasb.github.io/abenezer-second-gen-worship/
 
 ## How it works
 - Put a label on its own line before each section: `[Verse 1]`, `[Chorus]`, `[Bridge]`, `[Outro]`. Labels are used exactly.
