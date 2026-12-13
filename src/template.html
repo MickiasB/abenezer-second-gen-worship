@@ -168,7 +168,7 @@
   ['maxLines', 'titleSlide'].forEach(id => $('#' + id).addEventListener('change', renderAll));
 
   // Google Slides: the sign-in client ID is not a secret. Leave empty to hide the button.
-  const GOOGLE_CLIENT_ID = '';
+  const GOOGLE_CLIENT_ID = '153960667843-19pvhqsjr3ej0qkiefrqnrs89ga4ujug.apps.googleusercontent.com';
 
   function makeDeck() {
     const ready = songs.filter(s => buildSong(s, maxLines()).slides.length);
